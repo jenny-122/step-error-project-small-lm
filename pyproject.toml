@@ -1,0 +1,22 @@
+[project]
+name = "step-error-project-small-lm"
+version = "0.1.0"
+description = "Paper-inspired step-error representation and misconception clustering experiments"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "numpy==2.2.4",
+    "pandas==2.2.3",
+    "scikit-learn==1.6.1",
+    "sentence-transformers",
+    "torch==2.7.1",
+]
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu128", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
