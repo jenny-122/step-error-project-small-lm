@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from scipy.spatial.distance import cdist
 from sklearn.cluster import KMeans
+from sklearn.decomposition import PCA
 from sklearn.model_selection import GroupShuffleSplit
 
 from embed_records import ANNOTATION, DATASET, ID, RECORD_FIELDS, clean_student_steps, read_indexed_csv
@@ -21,6 +22,7 @@ OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 OUTPUT_DIR = Path("outputs/kcenter-pilot")
 SEEDS = (42, 123, 456, 789, 1337)
 DEFAULT_K = (5, 10, 20, 50, 100)
+PCA_COMPONENTS = 64
 FAMILY = "malrule_id"
 TEMPLATE = "template"
 FILE_COLUMNS = [ID, FAMILY, TEMPLATE, "split"]
@@ -173,6 +175,14 @@ def cluster(output, k_values, method="k-center", results_dir=None):
         if vectors.ndim != 2 or len(vectors) != len(selection) or not np.isfinite(vectors).all():
             raise ValueError(f"invalid vectors for {representation}")
 
+    clustering_vectors = models
+    if method == "pca-k-means":
+        clustering_vectors = {}
+        for representation, vectors in models.items():
+            pca = PCA(n_components=PCA_COMPONENTS, svd_solver="full")
+            pca.fit(vectors[train])
+            clustering_vectors[representation] = pca.transform(vectors)
+
     metrics = []
     assignments = []
     for seed in SEEDS:
@@ -184,12 +194,14 @@ def cluster(output, k_values, method="k-center", results_dir=None):
             if method == "k-center":
                 distances = cdist(vectors, training_vectors[centers], metric="euclidean")
             for k in k_values:
-                if method == "k-means":
-                    # start both methods from the same representatives
-                    initial_centers = training_vectors[centers[:k]]
+                if method in ("k-means", "pca-k-means"):
+                    # reuse the original representative rows after any projection
+                    fit_vectors = clustering_vectors[representation]
+                    fit_training = fit_vectors[train]
+                    initial_centers = fit_training[centers[:k]]
                     model = KMeans(n_clusters=k, init=initial_centers, n_init=1, random_state=seed)
-                    model.fit(training_vectors)
-                    distances_at_k = cdist(vectors, model.cluster_centers_, metric="euclidean")
+                    model.fit(fit_training)
+                    distances_at_k = cdist(fit_vectors, model.cluster_centers_, metric="euclidean")
                 else:
                     distances_at_k = distances[:, :k]
                 assigned = distances_at_k.argmin(axis=1)
@@ -214,7 +226,7 @@ def cluster(output, k_values, method="k-center", results_dir=None):
                     mapped_family=family_names[predictions],
                 ))
     if results_dir is None:
-        results_dir = output if method == "k-center" else output / "k-means"
+        results_dir = output if method == "k-center" else output / method
     results_dir.mkdir(parents=True, exist_ok=True)
     scores = pd.DataFrame(metrics)
     scores.to_csv(results_dir / "metrics_by_k.csv", index=False)
@@ -234,7 +246,10 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
     parser.add_argument("--workers", type=int, default=4, help="parallel Ollama requests")
     parser.add_argument("--k", type=int, nargs="+", help="cluster counts (default: 5 10 20 50 100)")
-    parser.add_argument("--method", choices=("k-center", "k-means"), help="clustering method (default: k-center)")
+    parser.add_argument(
+        "--method", choices=("k-center", "k-means", "pca-k-means"),
+        help="clustering method (default: k-center)",
+    )
     parser.add_argument("--results-dir", type=Path, help="destination for clustering CSVs")
     args = parser.parse_args()
     if args.stage != "cluster" and (args.method is not None or args.results_dir is not None):

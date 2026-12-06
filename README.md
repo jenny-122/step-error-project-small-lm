@@ -130,6 +130,24 @@ Held-out means across the five starts:
 
 Mapped accuracy uses the same one-to-one mapping procedure, fitted on training assignments. The held-out radius measures the maximum Euclidean distance to the assigned representative or centroid. K-center selects actual responses, while k-means can place centroids anywhere in the embedding space. The k-means assignment CSV therefore leaves `center_hash` empty.
 
+### PCA + k-means
+
+Fit a separate 64-component PCA projection for each representation using only the 210 training responses. Project the held-out responses with that same transform. K-means starts from the same response IDs as the full-dimensional comparison, projected into PCA space.
+
+```bash
+uv run python cluster_pilot.py cluster --k 5 --method pca-k-means \
+  --results-dir outputs/fraction-clustering-comparison/pca-k-means
+```
+
+Held-out means across the same five starts:
+
+| Representation | Radius in PCA space | Mapped accuracy | NMI | ARI |
+| --- | ---: | ---: | ---: | ---: |
+| Full record | 0.6441 | 35.07% | 0.3144 | 0.1738 |
+| Step-error annotation | 0.5257 | 47.20% | 0.6166 | 0.4511 |
+
+Use ARI, NMI, and mapped accuracy to compare against the full-dimensional runs. The radius above is measured in the 64-dimensional projection.
+
 ## Project direction
 
 The course-project comparison currently holds the downstream pipeline fixed while comparing two representations of the same MalRuleLib records:
