@@ -109,7 +109,7 @@ Both representations share the split and the five starting records. Farthest-fir
 
 The sweep writes per-seed metrics to `metrics_by_k.csv`, averages to `metrics_by_k_mean.csv`, and per-response cluster assignments to `assignments_by_k.csv` inside `outputs/kcenter-pilot/`.
 
-## student response annotation examples
+## Student response annotation examples
 
 These two MalRuleLib examples pair the question, reference answer, and worked response with the exact Qwen3-4B annotation saved for that response.
 
