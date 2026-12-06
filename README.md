@@ -110,16 +110,9 @@ The sweep writes per-seed metrics to `metrics_by_k.csv`, averages to `metrics_by
 
 ## Compare clustering methods on the fraction pilot
 
-Use the saved pilot split and paired BGE-M3 embeddings for both methods. Each fit uses the same 210 training responses, and the scores use the same 150 held-out responses. At each of the five matched starts, k-means starts from the five representatives selected by farthest-first and then updates them as centroids.
+K-center, k-means, and PCA + k-means all use `k=5`, the saved BGE-M3 embeddings, the same 210 training and 150 held-out responses, and five matched starts.
 
-```bash
-uv run python cluster_pilot.py cluster --k 5 --method k-center \
-  --results-dir outputs/fraction-clustering-comparison/k-center
-uv run python cluster_pilot.py cluster --k 5 --method k-means \
-  --results-dir outputs/fraction-clustering-comparison/k-means
-```
-
-Held-out means across the five starts:
+### Held-out results
 
 | Method | Representation | Radius | Mapped accuracy | NMI | ARI |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -127,26 +120,23 @@ Held-out means across the five starts:
 | k-center | Step-error annotation | 0.7897 | 33.20% | 0.3434 | 0.2038 |
 | k-means | Full record | 0.8213 | 35.07% | 0.3083 | 0.1719 |
 | k-means | Step-error annotation | 0.6452 | 44.00% | 0.5732 | 0.4116 |
+| PCA + k-means | Full record | 0.6441 (PCA space) | 35.07% | 0.3144 | 0.1738 |
+| PCA + k-means | Step-error annotation | 0.5257 (PCA space) | 47.20% | 0.6166 | 0.4511 |
 
-Mapped accuracy uses the same one-to-one mapping procedure, fitted on training assignments. The held-out radius measures the maximum Euclidean distance to the assigned representative or centroid. K-center selects actual responses, while k-means can place centroids anywhere in the embedding space. The k-means assignment CSV therefore leaves `center_hash` empty.
+Rows report means across the five starts. Mapped accuracy uses a one-to-one mapping fitted on training assignments. Radius is the maximum held-out Euclidean distance to a representative or centroid. Use ARI, NMI, and mapped accuracy to compare methods across embedding spaces.
 
-### PCA + k-means
+### Run the comparison
 
-Fit a separate 64-component PCA projection for each representation using only the 210 training responses. Project the held-out responses with that same transform. K-means starts from the same response IDs as the full-dimensional comparison, projected into PCA space.
+At each start, both k-means variants initialize from the same five response IDs selected by farthest-first. PCA + k-means first fits a separate 64-component projection on the training vectors for each representation, then applies it to the held-out vectors and initial centers. K-means fits centroids, so its assignment CSVs leave `center_hash` empty.
 
 ```bash
+uv run python cluster_pilot.py cluster --k 5 --method k-center \
+  --results-dir outputs/fraction-clustering-comparison/k-center
+uv run python cluster_pilot.py cluster --k 5 --method k-means \
+  --results-dir outputs/fraction-clustering-comparison/k-means
 uv run python cluster_pilot.py cluster --k 5 --method pca-k-means \
   --results-dir outputs/fraction-clustering-comparison/pca-k-means
 ```
-
-Held-out means across the same five starts:
-
-| Representation | Radius in PCA space | Mapped accuracy | NMI | ARI |
-| --- | ---: | ---: | ---: | ---: |
-| Full record | 0.6441 | 35.07% | 0.3144 | 0.1738 |
-| Step-error annotation | 0.5257 | 47.20% | 0.6166 | 0.4511 |
-
-Use ARI, NMI, and mapped accuracy to compare against the full-dimensional runs. The radius above is measured in the 64-dimensional projection.
 
 ### Exploratory Leiden clustering
 
@@ -163,7 +153,7 @@ Means across the five seeds, scored on the same 360 responses used to build the 
 | Full record | 9 | 0.4799 | 0.3216 |
 | Step-error annotation | 6 | 0.7549 | 0.6760 |
 
-These scores describe the partitions on the full fraction subset. The tables above use held-out responses. The graph run saves per-seed metrics and assignments under `outputs/fraction-clustering-comparison/leiden/`.
+These scores describe the partitions on the full fraction subset. The table above uses held-out responses. The graph run saves per-seed metrics and assignments under `outputs/fraction-clustering-comparison/leiden/`.
 
 ## Project direction
 
@@ -175,4 +165,4 @@ full student record
 step-error annotation
 ```
 
-Both representations will use the same embedding model and metric k-center procedure so that the representation change is the main experimental difference.
+Both representations use the same embedding model. Within each comparison, they also use the same clustering method and evaluation procedure.
