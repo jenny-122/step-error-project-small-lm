@@ -12,15 +12,13 @@ The project reimplements selected parts of the experimental design from the publ
 
 ## Current stage
 
-The current development branch focuses on the embedding stage:
+The current development branch builds embeddings and runs a fraction clustering pilot:
 
 1. set up a reproducible Python environment with `uv`
 2. download a pinned version of the MalRuleLib data
 3. detect CUDA, Apple MPS, or CPU
 4. verify the local setup
-5. add BGE-M3 embedding generation
-
-The downstream k-center and evaluation stages will be added after the embedding path is working.
+5. generate BGE-M3 embeddings and compare k-center cluster counts
 
 ## Setup
 
@@ -86,6 +84,29 @@ The verification script reports:
 - MalRuleLib row count and available columns
 
 If the dataset is missing, it points back to `get_data.py`.
+
+## Run the fraction k-center pilot
+
+The pilot uses 360 incorrect responses from the five MalRuleLib fraction families with the most named templates. It holds out 9 of 28 template names for testing, leaving 210 responses for training and 150 for testing.
+
+With a local Ollama service running, prepare the split, generate Qwen3-4B annotations, and embed both the full records and annotations with BGE-M3.
+
+```bash
+ollama pull hf.co/unsloth/Qwen3-4B-GGUF:Q4_K_M
+uv run python run_kcenter_pilot.py prepare
+uv run python run_kcenter_pilot.py annotate
+uv run python embed_records.py --annotations outputs/kcenter-pilot/annotations.csv --output outputs/kcenter-pilot/paired.npz
+```
+
+Once `paired.npz` exists, run the sweep directly. By default it evaluates `k = 5, 10, 20, 50, 100`. Pass `--k 5 10` to run a subset.
+
+```bash
+uv run python run_kcenter_pilot.py cluster
+```
+
+Both representations share the split and the five starting records. Farthest-first selects centers from the training responses. For each `k`, held-out accuracy uses each cluster's majority training label, so multiple clusters can predict the same family. The runner also reports the original one-to-one accuracy when `k` equals the number of families. That score permits a direct comparison with the original `k = 5` pilot.
+
+The sweep writes per-seed metrics to `metrics_by_k.csv`, averages to `metrics_by_k_mean.csv`, and per-response cluster assignments to `assignments_by_k.csv` inside `outputs/kcenter-pilot/`.
 
 ## Project direction
 
