@@ -8,12 +8,12 @@ from urllib.request import Request, urlopen
 
 import numpy as np
 import pandas as pd
-from scipy.optimize import linear_sum_assignment
 from scipy.spatial.distance import cdist
-from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score
+from sklearn.cluster import KMeans
 from sklearn.model_selection import GroupShuffleSplit
 
 from embed_records import ANNOTATION, DATASET, ID, RECORD_FIELDS, clean_student_steps, read_indexed_csv
+from evaluate_clusters import score_partition
 
 
 MODEL = "hf.co/unsloth/Qwen3-4B-GGUF:Q4_K_M"
@@ -149,7 +149,7 @@ def farthest_first(vectors, k, first):
     return np.asarray(centers)
 
 
-def cluster(output, k_values):
+def cluster(output, k_values, method="k-center", results_dir=None):
     selection = read_indexed_csv(output / "selection.csv", FILE_COLUMNS).set_index(ID)
     with np.load(output / "paired.npz", allow_pickle=False) as archive:
         record_ids = archive[ID]
@@ -181,50 +181,50 @@ def cluster(output, k_values):
             training_vectors = vectors[train]
             centers = farthest_first(training_vectors, max(k_values), first)
             center_hashes = record_ids[train][centers]
-            distances = cdist(vectors, training_vectors[centers], metric="euclidean")
+            if method == "k-center":
+                distances = cdist(vectors, training_vectors[centers], metric="euclidean")
             for k in k_values:
-                distances_at_k = distances[:, :k]
+                if method == "k-means":
+                    # start both methods from the same representatives
+                    initial_centers = training_vectors[centers[:k]]
+                    model = KMeans(n_clusters=k, init=initial_centers, n_init=1, random_state=seed)
+                    model.fit(training_vectors)
+                    distances_at_k = cdist(vectors, model.cluster_centers_, metric="euclidean")
+                else:
+                    distances_at_k = distances[:, :k]
                 assigned = distances_at_k.argmin(axis=1)
                 nearest = distances_at_k[np.arange(len(selection)), assigned]
-                counts = np.zeros((k, family_count), dtype=int)
-                np.add.at(counts, (assigned[train], labels[train]), 1)
-                predictions = counts.argmax(axis=1)[assigned]
-                one_to_one_acc = np.nan
-                if k == family_count:
-                    clusters, mapped = linear_sum_assignment(counts, maximize=True)
-                    mapping = np.empty(k, dtype=int)
-                    mapping[clusters] = mapped
-                    one_to_one_acc = np.mean(mapping[assigned[test]] == labels[test])
+                scores, predictions = score_partition(
+                    assigned, nearest, labels, train, test, k, family_count
+                )
                 metrics.append({
                     "seed": seed,
                     "representation": representation,
                     "k": k,
                     "start_hash": center_hashes[0],
-                    "train_radius": nearest[train].max(),
-                    "test_radius": nearest[test].max(),
-                    "test_majority_acc": np.mean(predictions[test] == labels[test]),
-                    "test_one_to_one_acc": one_to_one_acc,
-                    "test_nmi": normalized_mutual_info_score(labels[test], assigned[test]),
-                    "test_ari": adjusted_rand_score(labels[test], assigned[test]),
+                    **scores,
                 })
                 assignments.append(selection.assign(
                     seed=seed,
                     representation=representation,
                     k=k,
                     cluster=assigned,
-                    center_hash=center_hashes[assigned],
+                    center_hash=center_hashes[assigned] if method == "k-center" else "",
                     distance=nearest,
                     mapped_family=family_names[predictions],
                 ))
+    if results_dir is None:
+        results_dir = output if method == "k-center" else output / "k-means"
+    results_dir.mkdir(parents=True, exist_ok=True)
     scores = pd.DataFrame(metrics)
-    scores.to_csv(output / "metrics_by_k.csv", index=False)
-    pd.concat(assignments, ignore_index=True).to_csv(output / "assignments_by_k.csv", index=False)
+    scores.to_csv(results_dir / "metrics_by_k.csv", index=False)
+    pd.concat(assignments, ignore_index=True).to_csv(results_dir / "assignments_by_k.csv", index=False)
     columns = [
         "train_radius", "test_radius", "test_majority_acc", "test_one_to_one_acc",
         "test_nmi", "test_ari",
     ]
     summary = scores.groupby(["k", "representation"])[columns].mean()
-    summary.to_csv(output / "metrics_by_k_mean.csv")
+    summary.to_csv(results_dir / "metrics_by_k_mean.csv")
     print(summary.round(4).to_string())
 
 
@@ -234,7 +234,11 @@ def main():
     parser.add_argument("--output-dir", type=Path, default=OUTPUT_DIR)
     parser.add_argument("--workers", type=int, default=4, help="parallel Ollama requests")
     parser.add_argument("--k", type=int, nargs="+", help="cluster counts (default: 5 10 20 50 100)")
+    parser.add_argument("--method", choices=("k-center", "k-means"), help="clustering method (default: k-center)")
+    parser.add_argument("--results-dir", type=Path, help="destination for clustering CSVs")
     args = parser.parse_args()
+    if args.stage != "cluster" and (args.method is not None or args.results_dir is not None):
+        parser.error("--method and --results-dir apply only to the cluster stage")
     if args.workers < 1:
         parser.error("--workers must be positive")
     if args.k is not None:
@@ -247,7 +251,8 @@ def main():
     elif args.stage == "annotate":
         annotate(args.output_dir, args.workers)
     else:
-            cluster(args.output_dir, sorted(set(args.k or DEFAULT_K)))
+        method = args.method or "k-center"
+        cluster(args.output_dir, sorted(set(args.k or DEFAULT_K)), method, args.results_dir)
 
 
 if __name__ == "__main__":

@@ -108,6 +108,28 @@ Both representations share the split and the five starting records. Farthest-fir
 
 The sweep writes per-seed metrics to `metrics_by_k.csv`, averages to `metrics_by_k_mean.csv`, and per-response cluster assignments to `assignments_by_k.csv` inside `outputs/kcenter-pilot/`.
 
+## Compare clustering methods on the fraction pilot
+
+Use the saved pilot split and paired BGE-M3 embeddings for both methods. Each fit uses the same 210 training responses, and the scores use the same 150 held-out responses. At each of the five matched starts, k-means starts from the five representatives selected by farthest-first and then updates them as centroids.
+
+```bash
+uv run python run_kcenter_pilot.py cluster --k 5 --method k-center \
+  --results-dir outputs/fraction-clustering-comparison/k-center
+uv run python run_kcenter_pilot.py cluster --k 5 --method k-means \
+  --results-dir outputs/fraction-clustering-comparison/k-means
+```
+
+Held-out means across the five starts:
+
+| Method | Representation | Radius | Mapped accuracy | NMI | ARI |
+| --- | --- | ---: | ---: | ---: | ---: |
+| k-center | Full record | 1.0036 | 30.93% | 0.1677 | 0.0617 |
+| k-center | Step-error annotation | 0.7897 | 33.20% | 0.3434 | 0.2038 |
+| k-means | Full record | 0.8213 | 35.07% | 0.3083 | 0.1719 |
+| k-means | Step-error annotation | 0.6452 | 44.00% | 0.5732 | 0.4116 |
+
+Mapped accuracy uses the same one-to-one mapping procedure, fitted on training assignments. The held-out radius measures the maximum Euclidean distance to the assigned representative or centroid. K-center selects actual responses, while k-means can place centroids anywhere in the embedding space. The k-means assignment CSV therefore leaves `center_hash` empty.
+
 ## Project direction
 
 The course-project comparison currently holds the downstream pipeline fixed while comparing two representations of the same MalRuleLib records:
