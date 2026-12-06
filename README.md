@@ -148,6 +148,23 @@ Held-out means across the same five starts:
 
 Use ARI, NMI, and mapped accuracy to compare against the full-dimensional runs. The radius above is measured in the 64-dimensional projection.
 
+### Exploratory Leiden clustering
+
+Build a cosine 20-nearest-neighbor graph over all 360 saved embeddings for each representation. Keep an undirected edge if either response is among the other's nearest neighbors and their cosine similarity is positive. Run Leiden with weighted modularity at resolution 1.0. The method determines the cluster count, and the misconception labels are used only to score the resulting partition.
+
+```bash
+uv run --extra leiden python cluster_leiden.py
+```
+
+Means across the five seeds, scored on the same 360 responses used to build the graphs:
+
+| Representation | Clusters | NMI | ARI |
+| --- | ---: | ---: | ---: |
+| Full record | 9 | 0.4799 | 0.3216 |
+| Step-error annotation | 6 | 0.7549 | 0.6760 |
+
+These scores describe the partitions on the full fraction subset. The tables above use held-out responses. The graph run saves per-seed metrics and assignments under `outputs/fraction-clustering-comparison/leiden/`.
+
 ## Project direction
 
 The course-project comparison currently holds the downstream pipeline fixed while comparing two representations of the same MalRuleLib records:

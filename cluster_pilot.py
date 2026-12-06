@@ -151,7 +151,7 @@ def farthest_first(vectors, k, first):
     return np.asarray(centers)
 
 
-def cluster(output, k_values, method="k-center", results_dir=None):
+def load_pilot_embeddings(output):
     selection = read_indexed_csv(output / "selection.csv", FILE_COLUMNS).set_index(ID)
     with np.load(output / "paired.npz", allow_pickle=False) as archive:
         record_ids = archive[ID]
@@ -161,6 +161,15 @@ def cluster(output, k_values, method="k-center", results_dir=None):
         if not np.array_equal(archive[FAMILY], selection[FAMILY]):
             raise ValueError("embedding metadata and the pilot selection disagree")
         models = {key: archive[key] for key in ("full_record", ANNOTATION)}
+    for representation, vectors in models.items():
+        if vectors.ndim != 2 or len(vectors) != len(selection) or not np.isfinite(vectors).all():
+            raise ValueError(f"invalid vectors for {representation}")
+    return selection, models
+
+
+def cluster(output, k_values, method="k-center", results_dir=None):
+    selection, models = load_pilot_embeddings(output)
+    record_ids = selection[ID].to_numpy()
     train = selection["split"].eq("train").to_numpy()
     test = selection["split"].eq("test").to_numpy()
     if not np.all(train | test) or set(selection.loc[train, TEMPLATE]) & set(selection.loc[test, TEMPLATE]):
@@ -171,9 +180,6 @@ def cluster(output, k_values, method="k-center", results_dir=None):
         raise ValueError("train and test must each cover every pilot family")
     if max(k_values) > train.sum():
         raise ValueError(f"k cannot exceed the {train.sum()} training responses")
-    for representation, vectors in models.items():
-        if vectors.ndim != 2 or len(vectors) != len(selection) or not np.isfinite(vectors).all():
-            raise ValueError(f"invalid vectors for {representation}")
 
     clustering_vectors = models
     if method == "pca-k-means":
