@@ -5,17 +5,6 @@ This repository is a paper-inspired implementation and extension of *The Error I
 The project reimplements selected parts of the experimental design from the published paper and adapts them for smaller annotation models and metric k-center experiments. The paper-listed experiment repository is currently unavailable at its linked GitHub URL, so this repository should not be treated as a reproduction of the authors' implementation.
 
 
-## one response, two representations
-
-These two MalRuleLib examples pair the question, reference answer, and worked response with the exact Qwen3-4B annotation saved for that response.
-
-| Full student record | Saved step-error annotation |
-| --- | --- |
-| **First error identified**<br>**Question:** Which is larger: 1/11 or 1/7?<br>**Reference answer:** `1/7`<br>**Worked steps:** `1/11 vs 1/7` → `11 vs 7` → `11 > 7`<br>**Student answer:** `1/11` | the student incorrectly compared the denominators directly without considering that larger denominators result in smaller fractions, needing to instead compare the fractions by finding a common denominator or cross-multiplying to determine which is larger, the direct consequence of this mistake was concluding 1/11 is larger when in fact 1/7 is larger. |
-| **First error missed**<br>**Question:** A rope is 4 meters long. You need to cut pieces that are each 9/8 meter. How many pieces can you cut?<br>**Reference answer:** `32/9`<br>**Worked steps:** `(4/1) ÷ (9/8) = (4×9)/(1×8)` → `= 36/8` → `= 9/2`<br>**Student answer:** `9/2` | the student incorrectly simplified 36/8 to 9/2 instead of reducing it to lowest terms, which requires dividing both numerator and denominator by 4, resulting in 9/2 being the correct simplified form, but the problem asks for the number of pieces, which should be a whole number, so the mistake lies in not recognizing that 36/8 simplifies to 4.5, and the correct answer should be 4 pieces, not 9/2. |
-
-In the first example, the annotation catches the comparison error. In the second, simplifying `36/8` to `9/2` is valid. The first error is multiplying by `9/8` instead of its reciprocal, `8/9`. The reference records the exact quotient, `32/9`, which gives three complete pieces.
-
 ## Sources
 
 - Experimental design: [*The Error Is the Signal: Misconception Discovery via Step-Error Annotation Clustering*](https://aclanthology.org/2026.aacl-long.221/)
@@ -119,6 +108,17 @@ uv run python cluster_pilot.py cluster
 Both representations share the split and the five starting records. Farthest-first selects centers from the training responses. For each `k`, held-out accuracy uses each cluster's majority training label, so multiple clusters can predict the same family. The runner also reports the original one-to-one accuracy when `k` equals the number of families. That score permits a direct comparison with the original `k = 5` pilot.
 
 The sweep writes per-seed metrics to `metrics_by_k.csv`, averages to `metrics_by_k_mean.csv`, and per-response cluster assignments to `assignments_by_k.csv` inside `outputs/kcenter-pilot/`.
+
+## student response annotation examples
+
+These two MalRuleLib examples pair the question, reference answer, and worked response with the exact Qwen3-4B annotation saved for that response.
+
+| Full student record | Saved step-error annotation |
+| --- | --- |
+| **First error identified**<br>**Question:** Which is larger: 1/11 or 1/7?<br>**Reference answer:** `1/7`<br>**Worked steps:** `1/11 vs 1/7` → `11 vs 7` → `11 > 7`<br>**Student answer:** `1/11` | the student incorrectly compared the denominators directly without considering that larger denominators result in smaller fractions, needing to instead compare the fractions by finding a common denominator or cross-multiplying to determine which is larger, the direct consequence of this mistake was concluding 1/11 is larger when in fact 1/7 is larger. |
+| **First error missed**<br>**Question:** A rope is 4 meters long. You need to cut pieces that are each 9/8 meter. How many pieces can you cut?<br>**Reference answer:** `32/9`<br>**Worked steps:** `(4/1) ÷ (9/8) = (4×9)/(1×8)` → `= 36/8` → `= 9/2`<br>**Student answer:** `9/2` | the student incorrectly simplified 36/8 to 9/2 instead of reducing it to lowest terms, which requires dividing both numerator and denominator by 4, resulting in 9/2 being the correct simplified form, but the problem asks for the number of pieces, which should be a whole number, so the mistake lies in not recognizing that 36/8 simplifies to 4.5, and the correct answer should be 4 pieces, not 9/2. |
+
+In the first example, the annotation catches the comparison error. In the second, simplifying `36/8` to `9/2` is valid. The first error is multiplying by `9/8` instead of its reciprocal, `8/9`. The reference records the exact quotient, `32/9`, which gives three complete pieces.
 
 ## Compare clustering methods on the fraction pilot
 
