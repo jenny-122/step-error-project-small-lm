@@ -93,15 +93,15 @@ With a local Ollama service running, prepare the split, generate Qwen3-4B annota
 
 ```bash
 ollama pull hf.co/unsloth/Qwen3-4B-GGUF:Q4_K_M
-uv run python run_kcenter_pilot.py prepare
-uv run python run_kcenter_pilot.py annotate
+uv run python cluster_pilot.py prepare
+uv run python cluster_pilot.py annotate
 uv run python embed_records.py --annotations outputs/kcenter-pilot/annotations.csv --output outputs/kcenter-pilot/paired.npz
 ```
 
 Once `paired.npz` exists, run the sweep directly. By default it evaluates `k = 5, 10, 20, 50, 100`. Pass `--k 5 10` to run a subset.
 
 ```bash
-uv run python run_kcenter_pilot.py cluster
+uv run python cluster_pilot.py cluster
 ```
 
 Both representations share the split and the five starting records. Farthest-first selects centers from the training responses. For each `k`, held-out accuracy uses each cluster's majority training label, so multiple clusters can predict the same family. The runner also reports the original one-to-one accuracy when `k` equals the number of families. That score permits a direct comparison with the original `k = 5` pilot.
@@ -113,9 +113,9 @@ The sweep writes per-seed metrics to `metrics_by_k.csv`, averages to `metrics_by
 Use the saved pilot split and paired BGE-M3 embeddings for both methods. Each fit uses the same 210 training responses, and the scores use the same 150 held-out responses. At each of the five matched starts, k-means starts from the five representatives selected by farthest-first and then updates them as centroids.
 
 ```bash
-uv run python run_kcenter_pilot.py cluster --k 5 --method k-center \
+uv run python cluster_pilot.py cluster --k 5 --method k-center \
   --results-dir outputs/fraction-clustering-comparison/k-center
-uv run python run_kcenter_pilot.py cluster --k 5 --method k-means \
+uv run python cluster_pilot.py cluster --k 5 --method k-means \
   --results-dir outputs/fraction-clustering-comparison/k-means
 ```
 
